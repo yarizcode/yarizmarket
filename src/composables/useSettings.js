@@ -1,7 +1,7 @@
 import { ref } from 'vue'
 import { getSettings } from '@/lib/api'
 
-const settings = ref({ wa_number: '', wa_number_rekber: '', socials: [], hero_banners: [], kategori_filters: [] })
+const settings = ref({ wa_number: '', wa_number_rekber: '', socials: [], hero_banners: [] })
 const loading = ref(true)
 let fetched = false
 
@@ -21,8 +21,7 @@ async function fetchSettings(force = false) {
 }
 
 /**
- * Composable shared state untuk site settings (nomor WA, sosmed, banner
- * hero, gambar filter kategori). Dikelola dari Admin -> Pengaturan,
+ * Composable shared state untuk site settings (nomor WA, sosmed, banner hero). Dikelola dari Admin -> Pengaturan,
  * dipakai di Home/Jual/Beli/Navbar/Footer.
  */
 export function useSettings() {

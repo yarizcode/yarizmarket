@@ -262,7 +262,12 @@ def change_password():
 @app.get("/stok")
 @app.get("/api/stok")
 def get_stok():
-    res = sb().table("stok").select("*").order("tanggal", desc=True).execute()
+    res = (
+        sb().table("stok").select("*")
+        .order("tanggal", desc=True)
+        .order("created_at", desc=True)
+        .execute()
+    )
     data = [
         {
             "id": r["id"],
@@ -275,6 +280,7 @@ def get_stok():
             "spekLengkap": r["spek_lengkap"],
             "dataAwal": r["data_awal"],
             "tanggal": r["tanggal"],
+            "createdAt": r.get("created_at"),
         }
         for r in res.data
     ]
@@ -299,7 +305,14 @@ def save_stok():
     spek_lengkap = (b.get("spekLengkap") or "").strip()
     data_awal = (b.get("dataAwal") or "").strip()
     poster = (b.get("poster") or "").strip()
-    screenshots = b.get("screenshots") or []
+    # Foto spek pendukung: terpisah dari poster, opsional, maksimal 10, hanya tampil di detail stok.
+    raw_shots = b.get("screenshots") or []
+    screenshots = []
+    for u in raw_shots if isinstance(raw_shots, list) else []:
+        u = (u or "").strip() if isinstance(u, str) else ""
+        if u and u != poster and u not in screenshots:
+            screenshots.append(u)
+    screenshots = screenshots[:10]
 
     if status not in STATUSES:
         status = "Tersedia"
@@ -307,8 +320,6 @@ def save_stok():
         return fail("Semua field wajib diisi!", 400)
     if not poster:
         return fail("Poster wajib diupload!", 400)
-    if not screenshots:
-        screenshots = [poster]
 
     row = {
         "kode": kode, "harga": harga, "status": status, "poster": poster,
@@ -347,8 +358,13 @@ def quick_status(item_id):
     if not res.data:
         return fail("Stok tidak ditemukan.", 404)
     current = res.data[0]["status"]
-    idx = STATUSES.index(current) if current in STATUSES else 0
-    new_status = STATUSES[(idx + 1) % len(STATUSES)]
+    wanted = body().get("status")
+    if wanted in STATUSES:
+        new_status = wanted
+    else:
+        # tanpa body: berputar Tersedia -> Ter-DP -> Terjual (perilaku lama)
+        idx = STATUSES.index(current) if current in STATUSES else 0
+        new_status = STATUSES[(idx + 1) % len(STATUSES)]
     sb().table("stok").update({"status": new_status}).eq("id", item_id).execute()
     return ok(status=new_status)
 
@@ -421,11 +437,11 @@ def get_dashboard():
 
 
 # ---------------------------------------------------------------------------
-# Site Settings (nomor WA, link sosmed, banner hero, gambar filter kategori)
+# Site Settings (nomor WA, link sosmed, banner hero)
 # Dikelola lewat Admin Panel -> Pengaturan. Publik & bisa dibaca tanpa login
 # (dipakai halaman Home/Jual/Beli), tapi hanya admin yang bisa mengubah.
 # ---------------------------------------------------------------------------
-SETTINGS_KEYS = {"wa_number", "wa_number_rekber", "socials", "hero_banners", "kategori_filters"}
+SETTINGS_KEYS = {"wa_number", "wa_number_rekber", "socials", "hero_banners"}
 
 
 @app.get("/settings")
@@ -436,7 +452,7 @@ def get_settings():
     # Pastikan semua key selalu ada di response walau belum di-seed di DB,
     # supaya frontend tidak perlu cek undefined satu-satu.
     defaults = {
-        "wa_number": "", "wa_number_rekber": "", "socials": [], "hero_banners": [], "kategori_filters": [],
+        "wa_number": "", "wa_number_rekber": "", "socials": [], "hero_banners": [],
     }
     return ok({**defaults, **data})
 

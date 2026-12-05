@@ -1,50 +1,39 @@
-# YARIZ.ID — Cara apply fix
+# YARIZ.ID — Cara pasang update (v4)
 
-## 1. Supabase (password + demo data)
+Zip ini sudah berisi hasil build di folder `public/`, jadi tidak perlu `npm install`
+atau `npm run build` lagi. Tidak ada SQL baru yang perlu dijalankan.
 
-1. Buka **Supabase Dashboard** → project kamu → **SQL Editor**
-2. Kalau belum pernah: jalankan `schema.sql` lalu `migration_testimoni.sql`
-3. Jalankan seluruh isi file **`demo_data_and_reset.sql`**
-4. Login admin: username `admin` / password `yariz123`
+## Ganti isi repo lama dengan yang baru
 
-## 2. Ganti source di repo (CLI)
-
-Dari folder tempat kamu extract zip ini (atau dari Codespaces/laptop):
+Jalankan dari terminal. Ganti dua path di baris pertama sesuai lokasi kamu.
+Folder `.git`, `node_modules`, dan file `.env` sengaja TIDAK dihapus.
 
 ```bash
-# Contoh: kamu sudah clone repo lama di folder yarizmarket
-cd /path/ke/parent
+REPO=~/yarizmarket                    # folder repo hasil git clone
+ZIP=~/Downloads/yarizmarket-v4.zip    # lokasi file zip ini
 
-# Backup opsional
-mv yarizmarket yarizmarket-backup-$(date +%Y%m%d)
-
-# Extract zip fix (nama file sesuaikan)
-unzip yarizmarket-fix.zip -d yarizmarket
-
-cd yarizmarket
-npm install
-npm run build
-
-git add .
-git commit -m "fix: YARIZ.ID rebrand, full MoltenMetal bg, navbar, filter, demo data"
-git push
+cd "$REPO" \
+&& find . -mindepth 1 -maxdepth 1 ! -name '.git' ! -name 'node_modules' ! -name '.env' -exec rm -rf {} + \
+&& rm -rf /tmp/yz-update && unzip -q "$ZIP" -d /tmp/yz-update \
+&& cp -a /tmp/yz-update/yarizmarket/. . \
+&& rm -rf /tmp/yz-update \
+&& git add -A && git commit -m "v4: admin baru, banner slider, depth carousel, detail stok, filter harga" \
+&& git push
 ```
 
-Vercel akan auto-redeploy setelah push. Pastikan env vars (SUPABASE_*, JWT_SECRET) masih terisi.
+Vercel akan deploy otomatis setelah push. Env vars (SUPABASE_*, JWT_SECRET) tidak berubah.
 
-## 3. Ringkasan perubahan
+## Yang berubah
 
-- Background **MoltenMetal full page** (kecuali footer & admin), warna dark purple di light mode
-- Branding **YARIZ.ID** (TrueFocus: fokus YARIZ lalu .ID)
-- Navbar: link Home/Beli/Jual di **tengah**, theme toggle **hanya di dropdown**
-- Footer: medsos demo TikTok, Instagram, Linktree
-- Beli: filter harga & status tampilan diperbaiki
-- Stok detail: lightbox zoom + fullscreen + keyboard
-- Tombol miring / badge dirapikan
-- SQL demo 3 stok + testimoni + reset password
-
-## Catatan vue-bits
-
-Komponen di `src/components/vuebits/` tetap dipakai (integrasi sudah ada).
-Untuk menyamakan 100% dengan upstream vue-bits.dev, install ulang via `jsrepo` lalu
-bandingkan props — warna tema ungu sudah di-pass dari halaman/App.
+- Panel admin didesain ulang (rail kiri di desktop, tab bawah di HP, form stok berbentuk drawer, dialog konfirmasi sendiri)
+- Pengaturan "gambar filter kategori" dihapus dari admin dan backend
+- Navbar pakai blur (akar masalah: build CSS membuang `backdrop-filter` tanpa prefix, jadi Chrome/Brave tidak ngeblur)
+- Banner Home: animasi geser, bisa di-swipe, tidak lagi memotong gambar
+- Stok Terbaru: DepthCarousel Vue Bits (layer blur kiri-kanan), 5 stok terbaru dengan prioritas Tersedia
+- Ter-DP ditandai garis minus tebal, Terjual tanda silang tebal
+- Filter harga Min/Maks ada di dalam selector harga; label selector menampilkan rentangnya
+- Tombol Chat Admin di Home bergaya sama dengan tombol Jual Akun
+- Tombol kembali pakai icon Bootstrap Icons (`box-arrow-in-left`)
+- Detail stok: poster tampil utuh sesuai rasio, foto spek pendukung terpisah di bagian bawah
+- Admin: input poster dan foto spek pendukung terpisah (kolom DB `screenshots` dipakai ulang, tanpa migrasi)
+- Lightbox tidak lagi tertimpa navbar / terpotong footer

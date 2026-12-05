@@ -1,7 +1,9 @@
 <script setup>
 import { ref } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
+import '@/components/admin/admin.css'
 import BrandMark from '@/components/ui/BrandMark.vue'
+import BIcon from '@/components/ui/BIcon.vue'
 import { useAuth } from '@/composables/useAuth'
 
 const router = useRouter()
@@ -22,8 +24,7 @@ async function handleSubmit() {
   loading.value = true
   try {
     await login(password.value)
-    const redirect = route.query.redirect || '/admin/dashboard'
-    router.replace(String(redirect))
+    router.replace(String(route.query.redirect || '/admin/dashboard'))
   } catch (e) {
     error.value = e.message || 'Login gagal.'
   } finally {
@@ -33,53 +34,68 @@ async function handleSubmit() {
 </script>
 
 <template>
-  <div class="flex min-h-screen items-center justify-center px-4 py-12">
-    <div class="w-full max-w-md">
-      <div class="rounded-3xl border border-app bg-surface p-8 shadow-2xl">
-        <div class="flex flex-col items-center">
-          <div class="flex h-14 w-14 items-center justify-center rounded-2xl bg-surface-2">
-            <BrandMark class="w-9 text-app" />
-          </div>
-          <h1 class="mt-4 font-display text-xl font-semibold text-app">Admin YARIZ.ID</h1>
-          <p class="mt-1 text-center text-sm text-app-muted">Masuk untuk kelola stok, testimoni, dan pengaturan.</p>
-        </div>
+  <div class="adm adm-root grid min-h-screen lg:grid-cols-[1.05fr_1fr]">
+    <!-- Sisi merek (desktop) -->
+    <div class="relative hidden overflow-hidden lg:flex lg:flex-col lg:justify-between" style="background: var(--a-rail); border-right: 1px solid var(--a-line)">
+      <BrandMark class="pointer-events-none absolute -bottom-24 -right-24 w-[34rem] opacity-[0.07]" style="color: var(--a-accent)" />
+      <div class="flex items-center gap-3 p-10">
+        <BrandMark class="w-10" style="color: var(--a-accent)" />
+        <span class="adm-display text-lg font-bold">YARIZ.ID</span>
+      </div>
+      <div class="relative max-w-md p-10 pb-16">
+        <h2 class="text-4xl font-bold leading-tight">Atur stok, banner, dan kontak dari satu tempat.</h2>
+        <p class="adm-muted mt-4 text-sm leading-relaxed">Akun yang dijual, testimoni transaksi, dan nomor WhatsApp admin semuanya dikelola di sini.</p>
+      </div>
+    </div>
 
-        <form class="mt-8 space-y-4" @submit.prevent="handleSubmit">
+    <!-- Form -->
+    <div class="flex items-center justify-center px-5 py-12">
+      <div class="w-full max-w-sm">
+        <div class="mb-8 flex items-center gap-3 lg:hidden">
+          <BrandMark class="w-9" style="color: var(--a-accent)" />
+          <span class="adm-display text-lg font-bold">YARIZ.ID</span>
+        </div>
+        <h1 class="text-2xl font-bold">Masuk ke panel admin</h1>
+        <p class="adm-sub">Pakai password admin untuk melanjutkan.</p>
+
+        <form class="mt-7 space-y-4" @submit.prevent="handleSubmit">
           <div>
-            <label class="mb-1.5 block text-xs font-medium text-app-muted">Password</label>
+            <label for="adm-pw" class="adm-label">Password</label>
             <div class="relative">
               <input
+                id="adm-pw"
                 v-model="password"
                 :type="showPw ? 'text' : 'password'"
                 autocomplete="current-password"
-                placeholder="••••••••"
-                class="w-full rounded-2xl border border-app bg-app-soft px-4 py-3 pr-12 text-sm text-app placeholder:text-app-muted focus:outline-none focus:ring-2"
-                style="--tw-ring-color: var(--color-violet-medium);"
+                placeholder="Masukkan password"
+                class="adm-input !pr-11"
+                autofocus
               />
               <button
                 type="button"
-                class="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-app-muted"
+                class="absolute right-1.5 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-lg"
+                style="color: var(--a-muted)"
+                :aria-label="showPw ? 'Sembunyikan password' : 'Tampilkan password'"
                 @click="showPw = !showPw"
               >
-                {{ showPw ? 'Sembunyi' : 'Lihat' }}
+                <BIcon :name="showPw ? 'eye-slash' : 'eye'" :size="16" />
               </button>
             </div>
           </div>
 
-          <p v-if="error" class="text-sm text-red-500">{{ error }}</p>
+          <p v-if="error" class="flex items-center gap-2 rounded-lg px-3 py-2 text-sm" style="background: var(--a-bad-soft); color: var(--a-bad)" role="alert">
+            <BIcon name="exclamation-circle" :size="15" /> {{ error }}
+          </p>
 
-          <button
-            type="submit"
-            class="w-full px-4 py-3 text-sm btn-brand disabled:opacity-60"
-            :disabled="loading"
-          >
-            {{ loading ? 'Memproses…' : 'Masuk' }}
+          <button type="submit" class="adm-btn adm-btn-primary w-full" style="height: 2.75rem" :disabled="loading">
+            <span v-if="loading" class="adm-spin" style="border-top-color: #fff" />
+            {{ loading ? 'Memeriksa…' : 'Masuk' }}
           </button>
         </form>
 
-        <p class="mt-6 text-center text-xs text-app-muted">
-          <RouterLink to="/" class="underline-offset-2 hover:underline" style="color: var(--accent)">← Kembali ke web</RouterLink>
-        </p>
+        <RouterLink to="/" class="adm-muted mt-8 inline-flex items-center gap-2 text-sm hover:underline">
+          <BIcon name="box-arrow-in-left" :size="15" /> Kembali ke situs
+        </RouterLink>
       </div>
     </div>
   </div>

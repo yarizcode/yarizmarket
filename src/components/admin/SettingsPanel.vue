@@ -1,37 +1,30 @@
 <script setup>
-import { ref } from 'vue'
-import { changePassword, resetStok, resetTesti, saveSetting, uploadImage } from '@/lib/api'
+import { ref, computed, watch } from 'vue'
+import { changePassword, resetStok, resetTesti, saveSetting } from '@/lib/api'
 import { useToast } from '@/composables/useToast'
-import { useSettings } from '@/composables/useSettings'
+import { useConfirm } from '@/composables/useConfirm'
+import { useSettings, waLink } from '@/composables/useSettings'
+import BIcon from '@/components/ui/BIcon.vue'
+import ImageDropzone from './ImageDropzone.vue'
 
 const toast = useToast()
+const { confirm } = useConfirm()
 const { settings, refetch } = useSettings()
 
-// ---------------------------------------------------------------------------
-// Nomor WhatsApp
-// ---------------------------------------------------------------------------
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+
+// ---------- WhatsApp ----------
 const waNumber = ref('')
 const savingWa = ref(false)
-
-// Sinkronkan input dengan settings begitu ter-fetch (settings.value bisa
-// masih kosong saat komponen pertama render sebelum fetch selesai).
-function syncWaFromSettings() {
-  waNumber.value = settings.value.wa_number || ''
-}
-syncWaFromSettings()
-setTimeout(syncWaFromSettings, 400) // fallback kalau fetch belum selesai saat mount
-
-async function handleSaveWa() {
+const waDirty = computed(() => waNumber.value.replace(/\D/g, '') !== (settings.value.wa_number || ''))
+async function saveWa() {
   const clean = waNumber.value.replace(/\D/g, '')
-  if (clean.length < 10) {
-    toast.error('Nomor WA tidak valid. Format: 628xxxxxxxxxx (tanpa +/spasi).')
-    return
-  }
+  if (clean.length < 10) return toast.error('Nomor WA tidak valid. Format: 628xxxxxxxxxx (tanpa + atau spasi).')
   savingWa.value = true
   try {
     await saveSetting('wa_number', clean)
-    toast.success('Nomor WhatsApp berhasil disimpan!')
-    refetch()
+    toast.success('Nomor WhatsApp disimpan.')
+    await refetch()
   } catch (e) {
     toast.error(e.message)
   } finally {
@@ -39,30 +32,17 @@ async function handleSaveWa() {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Sosial media
-// ---------------------------------------------------------------------------
+// ---------- Sosial media ----------
 const socials = ref([])
-function syncSocialsFromSettings() {
-  socials.value = (settings.value.socials || []).map((s) => ({ ...s }))
-}
-syncSocialsFromSettings()
-setTimeout(syncSocialsFromSettings, 400)
-
 const savingSocials = ref(false)
-
-function addSocial() {
-  socials.value.push({ name: '', url: '' })
-}
-function removeSocial(i) {
-  socials.value.splice(i, 1)
-}
-async function handleSaveSocials() {
+const cleanSocials = computed(() => socials.value.filter((s) => s.name?.trim() && s.url?.trim()).map((s) => ({ name: s.name.trim(), url: s.url.trim() })))
+const socialsDirty = computed(() => !same(cleanSocials.value, settings.value.socials || []))
+async function saveSocials() {
   savingSocials.value = true
   try {
-    await saveSetting('socials', socials.value.filter((s) => s.name && s.url))
-    toast.success('Link sosial media berhasil disimpan!')
-    refetch()
+    await saveSetting('socials', cleanSocials.value)
+    toast.success('Sosial media disimpan.')
+    await refetch()
   } catch (e) {
     toast.error(e.message)
   } finally {
@@ -70,49 +50,32 @@ async function handleSaveSocials() {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Banner Hero (untuk MorphSlider di Home)
-// ---------------------------------------------------------------------------
+// ---------- Banner ----------
 const banners = ref([])
-function syncBannersFromSettings() {
-  banners.value = (settings.value.hero_banners || []).map((b) => ({ image: b.image || b.url || '', link: b.link || b.href || '' }))
-}
-syncBannersFromSettings()
-setTimeout(syncBannersFromSettings, 400)
-
 const savingBanners = ref(false)
-const uploadingBannerIndex = ref(null)
-
-function addBanner() {
-  banners.value.push({ image: '', link: '' })
-}
-function removeBanner(i) {
-  banners.value.splice(i, 1)
-}
-async function handleBannerUpload(e, i) {
-  const file = e.target.files?.[0]
-  if (!file) return
-  uploadingBannerIndex.value = i
-  try {
-    const res = await uploadImage(file)
-    banners.value[i].image = res.data.url
-  } catch (err) {
-    toast.error(err.message || 'Upload gagal.')
-  } finally {
-    uploadingBannerIndex.value = null
+const bannerUploading = ref(false)
+const newBanner = ref('')
+const cleanBanners = computed(() => banners.value.map((b) => ({ image: b.image, link: (b.link || '').trim() })))
+const bannersDirty = computed(() =>
+  !same(cleanBanners.value, (settings.value.hero_banners || []).map((b) => ({ image: b.image || b.url || '', link: b.link || b.href || '' })))
+)
+watch(newBanner, (url) => {
+  if (url) {
+    banners.value.push({ image: url, link: '' })
+    newBanner.value = ''
   }
+})
+function moveBanner(i, d) {
+  const j = i + d
+  if (j < 0 || j >= banners.value.length) return
+  ;[banners.value[i], banners.value[j]] = [banners.value[j], banners.value[i]]
 }
-async function handleSaveBanners() {
-  const invalid = banners.value.some((b) => !b.image)
-  if (invalid) {
-    toast.error('Semua banner wajib punya gambar.')
-    return
-  }
+async function saveBanners() {
   savingBanners.value = true
   try {
-    await saveSetting('hero_banners', banners.value)
-    toast.success('Banner hero berhasil disimpan!')
-    refetch()
+    await saveSetting('hero_banners', cleanBanners.value)
+    toast.success('Banner disimpan.')
+    await refetch()
   } catch (e) {
     toast.error(e.message)
   } finally {
@@ -120,92 +83,48 @@ async function handleSaveBanners() {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Filter kategori (gambar per status, dipakai di halaman Beli)
-// ---------------------------------------------------------------------------
-const STATUS_OPTIONS = ['all', 'Tersedia', 'Ter-DP', 'Terjual']
-const kategoriFilters = ref([])
-function syncKategoriFromSettings() {
-  // Pastikan selalu ada slot untuk tiap status, walau belum di-set gambarnya.
-  const existing = settings.value.kategori_filters || []
-  kategoriFilters.value = STATUS_OPTIONS.map((status) => {
-    const found = existing.find((f) => f.status === status)
-    return { status, image: found?.image || '' }
-  })
-}
-syncKategoriFromSettings()
-setTimeout(syncKategoriFromSettings, 400)
+// Sinkronkan isian dengan data server (saat pertama muat & setelah simpan)
+watch(
+  settings,
+  (s) => {
+    waNumber.value = s.wa_number || ''
+    socials.value = (s.socials || []).map((x) => ({ ...x }))
+    banners.value = (s.hero_banners || []).map((b) => ({ image: b.image || b.url || '', link: b.link || b.href || '' })).filter((b) => b.image)
+  },
+  { immediate: true, deep: true }
+)
 
-const savingKategori = ref(false)
-const uploadingKategoriStatus = ref(null)
-
-async function handleKategoriUpload(e, status) {
-  const file = e.target.files?.[0]
-  if (!file) return
-  uploadingKategoriStatus.value = status
-  try {
-    const res = await uploadImage(file)
-    const item = kategoriFilters.value.find((f) => f.status === status)
-    if (item) item.image = res.data.url
-  } catch (err) {
-    toast.error(err.message || 'Upload gagal.')
-  } finally {
-    uploadingKategoriStatus.value = null
-  }
-}
-async function handleSaveKategori() {
-  savingKategori.value = true
-  try {
-    // Cuma simpan yang benar-benar sudah diisi gambar (biar BeliView fallback
-    // otomatis ke tombol teks untuk status yang belum diset).
-    await saveSetting('kategori_filters', kategoriFilters.value.filter((f) => f.image))
-    toast.success('Gambar filter kategori berhasil disimpan!')
-    refetch()
-  } catch (e) {
-    toast.error(e.message)
-  } finally {
-    savingKategori.value = false
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Password & zona berbahaya (sudah ada sebelumnya)
-// ---------------------------------------------------------------------------
+// ---------- Password ----------
 const newPassword = ref('')
-const submittingPassword = ref(false)
-
-async function handleChangePassword() {
-  if (newPassword.value.length < 8) {
-    toast.error('Password minimal 8 karakter.')
-    return
-  }
-  submittingPassword.value = true
+const showPw = ref(false)
+const savingPw = ref(false)
+async function savePassword() {
+  if (newPassword.value.length < 8) return toast.error('Password minimal 8 karakter.')
+  savingPw.value = true
   try {
     await changePassword(newPassword.value)
-    toast.success('Password berhasil diubah!')
+    toast.success('Password diubah.')
     newPassword.value = ''
   } catch (e) {
     toast.error(e.message)
   } finally {
-    submittingPassword.value = false
+    savingPw.value = false
   }
 }
 
-async function handleResetStok() {
-  if (!confirm('Yakin kosongkan SEMUA data stok? Aksi ini tidak bisa dibatalkan.')) return
+// ---------- Zona berbahaya ----------
+async function danger(kind) {
+  const isStok = kind === 'stok'
+  const ok = await confirm({
+    title: isStok ? 'Kosongkan semua stok?' : 'Kosongkan semua testimoni?',
+    message: 'Data dihapus permanen dan tidak bisa dikembalikan.',
+    confirmText: 'Ya, kosongkan',
+    danger: true,
+  })
+  if (!ok) return
   try {
-    await resetStok()
-    toast.success('Data stok berhasil dikosongkan.')
-  } catch (e) {
-    toast.error(e.message)
-  }
-}
-
-async function handleResetTesti() {
-  if (!confirm('Yakin kosongkan SEMUA testimoni? Aksi ini tidak bisa dibatalkan.')) return
-  try {
-    await resetTesti()
-    toast.success('Data testimoni berhasil dikosongkan.')
+    await (isStok ? resetStok() : resetTesti())
+    toast.success(isStok ? 'Semua stok dikosongkan.' : 'Semua testimoni dikosongkan.')
   } catch (e) {
     toast.error(e.message)
   }
@@ -213,107 +132,104 @@ async function handleResetTesti() {
 </script>
 
 <template>
-  <div class="max-w-2xl space-y-6">
-    <h2 class="font-display text-xl font-semibold text-app">Pengaturan</h2>
+  <div class="space-y-4">
+    <!-- WhatsApp -->
+    <section class="adm-card adm-setting">
+      <div>
+        <h2 class="adm-h3">WhatsApp admin</h2>
+        <p class="adm-hint">Dipakai semua tombol “Chat Admin” di situs.</p>
+      </div>
+      <div class="max-w-md">
+        <label class="adm-label" for="s-wa">Nomor</label>
+        <input id="s-wa" v-model="waNumber" inputmode="numeric" class="adm-input adm-num" placeholder="6281234567890" @keydown.enter.prevent="saveWa" />
+        <p class="adm-hint">Awali dengan kode negara, tanpa tanda + atau spasi.</p>
+        <div class="mt-3 flex flex-wrap gap-2">
+          <button class="adm-btn adm-btn-primary" :disabled="!waDirty || savingWa" @click="saveWa">{{ savingWa ? 'Menyimpan…' : 'Simpan nomor' }}</button>
+          <a v-if="waNumber.replace(/\D/g, '').length >= 10" :href="waLink(waNumber, 'Tes dari panel admin')" target="_blank" rel="noopener" class="adm-btn"><BIcon name="whatsapp" :size="15" /> Coba link</a>
+        </div>
+      </div>
+    </section>
 
-    <!-- Nomor WhatsApp -->
-    <div class="rounded-2xl border border-app bg-surface p-5">
-      <div class="text-sm font-semibold text-app">Nomor WhatsApp Admin</div>
-      <p class="mt-1 text-xs text-app-muted">Dipakai untuk semua tombol "Chat Admin" di seluruh halaman.</p>
-      <input
-        v-model="waNumber"
-        type="text"
-        placeholder="Contoh: 6281234567890"
-        class="mt-3 w-full rounded-xl border border-app bg-app-soft px-3 py-2.5 text-sm text-app"
-      />
-      <button :disabled="savingWa" class="mt-3 px-4 py-2 text-sm font-semibold disabled:opacity-50 btn-brand" @click="handleSaveWa">
-        {{ savingWa ? 'Menyimpan...' : 'Simpan Nomor' }}
-      </button>
-    </div>
+    <!-- Banner -->
+    <section class="adm-card adm-setting">
+      <div>
+        <h2 class="adm-h3">Banner Home</h2>
+        <p class="adm-hint">Slider di halaman utama. Rasio lebar 16:9 sampai 3:1 paling pas; banner pertama menentukan tinggi kotak.</p>
+      </div>
+      <div>
+        <ul v-if="banners.length" class="space-y-3">
+          <li v-for="(b, i) in banners" :key="b.image + i" class="flex gap-3 rounded-xl border p-2.5" style="border-color: var(--a-line)">
+            <div class="adm-thumb w-32 shrink-0 self-start sm:w-44" style="aspect-ratio: 16 / 7"><img :src="b.image" :alt="`Banner ${i + 1}`" /></div>
+            <div class="min-w-0 flex-1">
+              <label class="adm-label !mb-1 !text-xs" :for="`bl-${i}`">Link saat diklik (opsional)</label>
+              <input :id="`bl-${i}`" v-model="b.link" type="url" class="adm-input" placeholder="https://…" />
+              <div class="mt-2 flex items-center gap-1">
+                <span class="mr-auto text-xs" style="color: var(--a-faint)">Urutan {{ i + 1 }}</span>
+                <button class="adm-btn adm-btn-ghost adm-btn-icon adm-btn-sm" :disabled="i === 0" aria-label="Naikkan" @click="moveBanner(i, -1)"><BIcon name="chevron-up" :size="14" /></button>
+                <button class="adm-btn adm-btn-ghost adm-btn-icon adm-btn-sm" :disabled="i === banners.length - 1" aria-label="Turunkan" @click="moveBanner(i, 1)"><BIcon name="chevron-down" :size="14" /></button>
+                <button class="adm-btn adm-btn-ghost adm-btn-icon adm-btn-sm" style="color: var(--a-bad)" aria-label="Hapus banner" @click="banners.splice(i, 1)"><BIcon name="trash3" :size="14" /></button>
+              </div>
+            </div>
+          </li>
+        </ul>
+        <div class="mt-3 max-w-sm">
+          <ImageDropzone v-model="newBanner" aspect="16 / 6" max-width="100%" title="Tambah banner" hint="Tarik gambar atau klik" @uploading="bannerUploading = $event" />
+        </div>
+        <button class="adm-btn adm-btn-primary mt-4" :disabled="!bannersDirty || savingBanners || bannerUploading" @click="saveBanners">
+          {{ savingBanners ? 'Menyimpan…' : 'Simpan banner' }}
+        </button>
+      </div>
+    </section>
 
     <!-- Sosial media -->
-    <div class="rounded-2xl border border-app bg-surface p-5">
-      <div class="text-sm font-semibold text-app">Link Sosial Media</div>
-      <p class="mt-1 text-xs text-app-muted">Ditampilkan di section sosmed Home. Nama boleh: TikTok, Instagram, WA Channel, Grup WA, dll.</p>
-      <div class="mt-3 space-y-2">
-        <div v-for="(s, i) in socials" :key="i" class="flex gap-2">
-          <input v-model="s.name" placeholder="Nama (TikTok)" class="w-24 min-w-0 shrink-0 rounded-xl border border-app bg-app-soft px-3 py-2 text-sm text-app sm:w-32" />
-          <input v-model="s.url" placeholder="https://..." class="min-w-0 flex-1 rounded-xl border border-app bg-app-soft px-3 py-2 text-sm text-app" />
-          <button class="shrink-0 rounded-xl px-3 text-sm text-red-500" @click="removeSocial(i)" aria-label="Hapus link">✕</button>
+    <section class="adm-card adm-setting">
+      <div>
+        <h2 class="adm-h3">Sosial media</h2>
+        <p class="adm-hint">Tampil sebagai deretan tombol di bawah Home. Ikon dipilih otomatis dari namanya (TikTok, Instagram, Linktree, WhatsApp).</p>
+      </div>
+      <div>
+        <ul class="space-y-2">
+          <li v-for="(s, i) in socials" :key="i" class="flex gap-2">
+            <input v-model="s.name" class="adm-input !w-28 shrink-0 sm:!w-36" placeholder="Nama" :aria-label="`Nama sosmed ${i + 1}`" />
+            <input v-model="s.url" type="url" class="adm-input min-w-0" placeholder="https://…" :aria-label="`Link sosmed ${i + 1}`" />
+            <button class="adm-btn adm-btn-ghost adm-btn-icon" style="color: var(--a-bad)" aria-label="Hapus" @click="socials.splice(i, 1)"><BIcon name="x-lg" :size="14" /></button>
+          </li>
+        </ul>
+        <div class="mt-3 flex flex-wrap gap-2">
+          <button class="adm-btn" @click="socials.push({ name: '', url: '' })"><BIcon name="plus-lg" :size="14" /> Tambah link</button>
+          <button class="adm-btn adm-btn-primary" :disabled="!socialsDirty || savingSocials" @click="saveSocials">{{ savingSocials ? 'Menyimpan…' : 'Simpan sosmed' }}</button>
         </div>
       </div>
-      <div class="mt-3 flex gap-2">
-        <button class="rounded-xl border border-app px-3 py-2 text-xs font-medium text-app" @click="addSocial">+ Tambah</button>
-        <button :disabled="savingSocials" class="px-4 py-2 text-sm font-semibold disabled:opacity-50 btn-brand" @click="handleSaveSocials">
-          {{ savingSocials ? 'Menyimpan...' : 'Simpan Sosmed' }}
-        </button>
-      </div>
-    </div>
-
-    <!-- Banner Hero -->
-    <div class="rounded-2xl border border-app bg-surface p-5">
-      <div class="text-sm font-semibold text-app">Banner Hero (Home)</div>
-      <p class="mt-1 text-xs text-app-muted">Gambar untuk slider banner di halaman Home.</p>
-      <div class="mt-3 space-y-4">
-        <div v-for="(b, i) in banners" :key="i" class="rounded-xl border border-app p-3">
-          <input type="file" accept="image/*" class="w-full min-w-0 text-xs text-app-muted" @change="handleBannerUpload($event, i)" />
-          <input v-model="b.link" type="url" placeholder="Link redirect (opsional) https://..." class="mt-2 w-full rounded-xl border border-app bg-app-soft px-3 py-2 text-sm text-app" />
-          <div v-if="uploadingBannerIndex === i" class="mt-1 text-xs text-app-muted">Mengupload...</div>
-          <img v-if="b.image" :src="b.image" class="mt-2 h-28 w-full rounded-lg object-cover" />
-          <button class="mt-2 text-xs font-medium text-red-500" @click="removeBanner(i)">Hapus banner ini</button>
-        </div>
-      </div>
-      <div class="mt-3 flex gap-2">
-        <button class="rounded-xl border border-app px-3 py-2 text-xs font-medium text-app" @click="addBanner">+ Tambah Banner</button>
-        <button :disabled="savingBanners" class="px-4 py-2 text-sm font-semibold disabled:opacity-50 btn-brand" @click="handleSaveBanners">
-          {{ savingBanners ? 'Menyimpan...' : 'Simpan Banner' }}
-        </button>
-      </div>
-    </div>
-
-    <!-- Filter Kategori -->
-    <div class="rounded-2xl border border-app bg-surface p-5">
-      <div class="text-sm font-semibold text-app">Gambar Filter Kategori (Beli)</div>
-      <p class="mt-1 text-xs text-app-muted">Opsional. Kalau tidak diisi, filter tampil sebagai tombol teks biasa.</p>
-      <div class="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <div v-for="f in kategoriFilters" :key="f.status" class="rounded-xl border border-app p-2 text-center">
-          <div class="text-xs font-medium text-app-muted">{{ f.status === 'all' ? 'Semua' : f.status }}</div>
-          <img v-if="f.image" :src="f.image" class="mx-auto mt-1 h-16 w-full rounded-lg object-cover" />
-          <input type="file" accept="image/*" class="mt-1 w-full text-[10px] text-app-muted" @change="handleKategoriUpload($event, f.status)" />
-          <div v-if="uploadingKategoriStatus === f.status" class="mt-1 text-[10px] text-app-muted">Uploading...</div>
-        </div>
-      </div>
-      <button :disabled="savingKategori" class="mt-3 px-4 py-2 text-sm font-semibold disabled:opacity-50 btn-brand" @click="handleSaveKategori">
-        {{ savingKategori ? 'Menyimpan...' : 'Simpan Filter Kategori' }}
-      </button>
-    </div>
+    </section>
 
     <!-- Password -->
-    <div class="rounded-2xl border border-app bg-surface p-5">
-      <div class="text-sm font-semibold text-app">Ganti Password Admin</div>
-      <input
-        v-model="newPassword"
-        type="password"
-        placeholder="Password baru (min. 8 karakter)"
-        class="mt-3 w-full rounded-xl border border-app bg-app-soft px-3 py-2.5 text-sm text-app"
-      />
-      <button :disabled="submittingPassword" class="mt-3 w-full py-2.5 text-sm font-semibold disabled:opacity-50 btn-brand" @click="handleChangePassword">
-        Simpan Password
-      </button>
-    </div>
+    <section class="adm-card adm-setting">
+      <div>
+        <h2 class="adm-h3">Password admin</h2>
+        <p class="adm-hint">Minimal 8 karakter. Sesi login lain tetap aktif sampai habis.</p>
+      </div>
+      <div class="max-w-md">
+        <label class="adm-label" for="s-pw">Password baru</label>
+        <div class="relative">
+          <input id="s-pw" v-model="newPassword" :type="showPw ? 'text' : 'password'" autocomplete="new-password" class="adm-input !pr-11" @keydown.enter.prevent="savePassword" />
+          <button type="button" class="absolute right-1.5 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-lg" style="color: var(--a-muted)" :aria-label="showPw ? 'Sembunyikan' : 'Tampilkan'" @click="showPw = !showPw">
+            <BIcon :name="showPw ? 'eye-slash' : 'eye'" :size="16" />
+          </button>
+        </div>
+        <button class="adm-btn adm-btn-primary mt-3" :disabled="newPassword.length < 8 || savingPw" @click="savePassword">{{ savingPw ? 'Menyimpan…' : 'Ganti password' }}</button>
+      </div>
+    </section>
 
     <!-- Zona berbahaya -->
-    <div class="rounded-2xl border border-red-500/30 bg-surface p-5">
-      <div class="text-sm font-semibold text-red-500">Zona Berbahaya</div>
-      <p class="mt-1 text-xs text-app-muted">Aksi berikut menghapus data permanen. Gunakan dengan hati-hati.</p>
-      <div class="mt-3 flex flex-col gap-2">
-        <button class="rounded-xl border border-red-500/40 py-2 text-sm font-medium text-red-500" @click="handleResetStok">
-          Kosongkan Semua Stok
-        </button>
-        <button class="rounded-xl border border-red-500/40 py-2 text-sm font-medium text-red-500" @click="handleResetTesti">
-          Kosongkan Semua Testimoni
-        </button>
+    <section class="adm-card adm-setting" style="border-color: color-mix(in srgb, var(--a-bad) 35%, var(--a-line))">
+      <div>
+        <h2 class="adm-h3" style="color: var(--a-bad)">Zona berbahaya</h2>
+        <p class="adm-hint">Menghapus data secara permanen.</p>
       </div>
-    </div>
+      <div class="flex flex-wrap gap-2">
+        <button class="adm-btn adm-btn-danger" @click="danger('stok')"><BIcon name="trash3" :size="14" /> Kosongkan semua stok</button>
+        <button class="adm-btn adm-btn-danger" @click="danger('testi')"><BIcon name="trash3" :size="14" /> Kosongkan semua testimoni</button>
+      </div>
+    </section>
   </div>
 </template>

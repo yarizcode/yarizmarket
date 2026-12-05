@@ -1,25 +1,14 @@
 <script setup>
-import { ref } from 'vue'
+import { ref, computed } from 'vue'
 import { useTestimoni } from '@/composables/useTestimoni'
+import ImageLightbox from '@/components/ui/ImageLightbox.vue'
 
 const { testiList, loading } = useTestimoni()
 
 const lightboxIndex = ref(null)
-
-function openLightbox(i) {
-  lightboxIndex.value = i
-}
-function closeLightbox() {
-  lightboxIndex.value = null
-}
-function prev() {
-  if (lightboxIndex.value === null) return
-  lightboxIndex.value = (lightboxIndex.value - 1 + testiList.value.length) % testiList.value.length
-}
-function next() {
-  if (lightboxIndex.value === null) return
-  lightboxIndex.value = (lightboxIndex.value + 1) % testiList.value.length
-}
+const lightboxImages = computed(() =>
+  testiList.value.map((t) => ({ src: t.poster, caption: [t.keterangan, t.tanggal].filter(Boolean).join(' · ') }))
+)
 </script>
 
 <template>
@@ -41,7 +30,7 @@ function next() {
           type="button"
           v-scroll-reveal="{ delay: (i % 4) * 80 }"
           class="group overflow-hidden rounded-2xl border border-app bg-surface text-left"
-          @click="openLightbox(i)"
+          @click="lightboxIndex = i"
         >
           <div class="aspect-[3/4] overflow-hidden bg-surface-2">
             <img :src="t.poster" :alt="t.keterangan" loading="lazy" class="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105" />
@@ -55,31 +44,6 @@ function next() {
       </div>
     </section>
 
-    <!-- Lightbox: lihat selengkapnya -->
-    <Transition
-      enter-active-class="transition duration-200 ease-out"
-      enter-from-class="opacity-0"
-      enter-to-class="opacity-100"
-      leave-active-class="transition duration-150 ease-in"
-      leave-from-class="opacity-100"
-      leave-to-class="opacity-0"
-    >
-      <div
-        v-if="lightboxIndex !== null"
-        class="fixed inset-0 z-[100] flex items-center justify-center bg-black/90 p-4"
-        @click.self="closeLightbox"
-      >
-        <button type="button" class="absolute right-4 top-4 flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-white" @click="closeLightbox">✕</button>
-
-        <div class="max-w-lg text-center">
-          <img :src="testiList[lightboxIndex].poster" class="max-h-[70vh] w-full rounded-xl object-contain" />
-          <p class="mt-4 text-sm text-white/90">{{ testiList[lightboxIndex].keterangan }}</p>
-          <p class="mt-1 text-xs text-white/50">{{ testiList[lightboxIndex].tanggal }}</p>
-        </div>
-
-        <button v-if="testiList.length > 1" type="button" class="absolute left-2 flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-white sm:left-6" @click.stop="prev">‹</button>
-        <button v-if="testiList.length > 1" type="button" class="absolute right-2 flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-white sm:right-6" @click.stop="next">›</button>
-      </div>
-    </Transition>
+    <ImageLightbox v-model="lightboxIndex" :images="lightboxImages" />
   </div>
 </template>

@@ -1,117 +1,141 @@
 <script setup>
-import { ref } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useKatalog } from '@/composables/useKatalog'
 import { deleteStok, quickStatus } from '@/lib/api'
 import { useToast } from '@/composables/useToast'
-import StokFormModal from './StokFormModal.vue'
+import { useConfirm } from '@/composables/useConfirm'
+import BIcon from '@/components/ui/BIcon.vue'
+import StokFormDrawer from './StokFormDrawer.vue'
 
-const { stokList, loading, refetch } = useKatalog()
+const { stokList, loading, error, refetch } = useKatalog()
 const toast = useToast()
+const { confirm } = useConfirm()
 
-const modalOpen = ref(false)
+const search = ref('')
+const filter = ref('all')
+const FILTERS = ['all', 'Tersedia', 'Ter-DP', 'Terjual']
+const TONE = { Tersedia: 'ok', 'Ter-DP': 'warn', Terjual: 'bad' }
+const rupiah = (n) => new Intl.NumberFormat('id-ID').format(n)
+
+const counts = computed(() => {
+  const c = { all: stokList.value.length, Tersedia: 0, 'Ter-DP': 0, Terjual: 0 }
+  stokList.value.forEach((s) => (c[s.status] = (c[s.status] || 0) + 1))
+  return c
+})
+const rows = computed(() => {
+  const q = search.value.trim().toLowerCase()
+  return stokList.value.filter(
+    (s) => (filter.value === 'all' || s.status === filter.value) && (!q || s.kode.toLowerCase().includes(q) || (s.spekRingkas || '').toLowerCase().includes(q))
+  )
+})
+
+// Form
+const drawerOpen = ref(false)
 const editItem = ref(null)
-
 function openAdd() {
   editItem.value = null
-  modalOpen.value = true
+  drawerOpen.value = true
 }
 function openEdit(item) {
   editItem.value = item
-  modalOpen.value = true
+  drawerOpen.value = true
 }
+
 async function handleDelete(item) {
-  if (!confirm(`Hapus stok ${item.kode}?`)) return
+  const ok = await confirm({
+    title: `Hapus stok ${item.kode}?`,
+    message: 'Akun ini hilang dari katalog. Gambar yang sudah diupload tidak ikut terhapus dari penyimpanan.',
+    confirmText: 'Hapus stok',
+    danger: true,
+  })
+  if (!ok) return
   try {
     await deleteStok(item.id)
-    toast.success('Stok berhasil dihapus.')
-    refetch()
-  } catch (e) {
-    toast.error(e.message)
-  }
-}
-async function handleQuickStatus(item) {
-  try {
-    await quickStatus(item.id)
-    toast.success(`Status ${item.kode} diperbarui.`)
+    toast.success(`Stok ${item.kode} dihapus.`)
     refetch()
   } catch (e) {
     toast.error(e.message)
   }
 }
 
-const statusColor = { Tersedia: 'var(--color-violet-medium)', 'Ter-DP': '#f59e0b', Terjual: '#71717a' }
+// Menu ganti status
+const menuFor = ref(null)
+async function setStatus(item, status) {
+  menuFor.value = null
+  if (item.status === status) return
+  const before = item.status
+  item.status = status // tampil langsung, dikembalikan kalau gagal
+  try {
+    await quickStatus(item.id, status)
+    toast.success(`${item.kode} → ${status}.`)
+    refetch()
+  } catch (e) {
+    item.status = before
+    toast.error(e.message)
+  }
+}
+const closeMenu = () => (menuFor.value = null)
+onMounted(() => document.addEventListener('click', closeMenu))
+onUnmounted(() => document.removeEventListener('click', closeMenu))
 </script>
 
 <template>
   <div>
-    <div class="flex items-center justify-between">
-      <h2 class="font-display text-xl font-semibold text-app">Kelola Stok</h2>
-      <button class="px-4 py-2 text-sm font-semibold btn-brand" @click="openAdd">
-        + Tambah Stok
-      </button>
+    <div class="adm-toolbar">
+      <label class="adm-affix min-w-[11rem] flex-1 sm:max-w-xs">
+        <span><BIcon name="search" :size="14" /></span>
+        <input v-model="search" type="search" class="adm-input" placeholder="Cari kode atau spek" />
+      </label>
+      <div class="adm-seg" role="group" aria-label="Filter status">
+        <button v-for="f in FILTERS" :key="f" :aria-pressed="filter === f" @click="filter = f">
+          {{ f === 'all' ? 'Semua' : f }} <span class="adm-count">{{ counts[f] }}</span>
+        </button>
+      </div>
+      <button class="adm-btn adm-btn-primary ml-auto" @click="openAdd"><BIcon name="plus-lg" :size="15" /> Tambah stok</button>
     </div>
 
-    <div v-if="loading" class="mt-6 space-y-2">
-      <div v-for="i in 4" :key="i" class="h-16 animate-pulse rounded-xl bg-surface-2" />
-    </div>
-
-    <div v-else class="mt-6 overflow-x-auto rounded-2xl border border-app">
-      <table class="w-full text-left text-sm">
-        <thead class="bg-surface-2 text-xs text-app-muted">
-          <tr>
-            <th class="px-2 py-3 sm:px-4">Kode</th>
-            <th class="px-2 py-3 sm:px-4">Harga</th>
-            <th class="px-2 py-3 sm:px-4">Status</th>
-            <th class="px-2 py-3 sm:px-4">Aksi</th>
-          </tr>
-        </thead>
-        <tbody class="divide-y divide-[var(--border)]">
-          <tr v-for="item in stokList" :key="item.id">
-            <td class="whitespace-nowrap px-2 py-3 font-medium text-app sm:px-4">{{ item.kode }}</td>
-            <td class="whitespace-nowrap px-2 py-3 text-xs text-app-muted sm:px-4 sm:text-sm">Rp{{ new Intl.NumberFormat('id-ID').format(item.harga) }}</td>
-            <td class="px-2 py-3 sm:px-4">
-              <button
-                class="rounded-full px-3 py-1 text-xs font-semibold text-white"
-                :style="{ backgroundColor: statusColor[item.status] }"
-                @click="handleQuickStatus(item)"
-                title="Klik untuk ganti status"
-              >
-                {{ item.status }}
+    <div class="adm-card" style="overflow: visible">
+      <div v-if="loading" class="space-y-2 p-4"><div v-for="i in 5" :key="i" class="adm-skel h-14" /></div>
+      <div v-else-if="error" class="adm-empty">
+        Stok gagal dimuat. <button class="adm-btn adm-btn-sm ml-2" @click="refetch">Coba lagi</button>
+      </div>
+      <div v-else-if="!rows.length" class="adm-empty">
+        <template v-if="!stokList.length">
+          Belum ada stok. <button class="adm-btn adm-btn-primary adm-btn-sm ml-2" @click="openAdd">Tambah stok pertama</button>
+        </template>
+        <template v-else>Tidak ada stok yang cocok dengan filter.</template>
+      </div>
+      <template v-else>
+        <div class="adm-list-head"><span /><span>Akun</span><span>Harga</span><span>Status</span><span class="text-right">Aksi</span></div>
+        <div v-for="s in rows" :key="s.id" class="adm-row">
+          <img :src="s.poster" :alt="`Poster ${s.kode}`" class="adm-row-thumb" loading="lazy" />
+          <div class="min-w-0">
+            <div class="truncate text-sm font-semibold">{{ s.kode }}</div>
+            <div class="truncate text-xs" style="color: var(--a-muted)">{{ s.spekRingkas }}</div>
+          </div>
+          <div class="adm-row-actions">
+            <RouterLink :to="`/beli/${s.kode}`" target="_blank" class="adm-btn adm-btn-ghost adm-btn-icon adm-btn-sm" title="Lihat di situs" aria-label="Lihat di situs"><BIcon name="box-arrow-up-right" :size="14" /></RouterLink>
+            <button class="adm-btn adm-btn-ghost adm-btn-icon adm-btn-sm" title="Ubah" aria-label="Ubah stok" @click="openEdit(s)"><BIcon name="pencil-square" :size="14" /></button>
+            <button class="adm-btn adm-btn-ghost adm-btn-icon adm-btn-sm" style="color: var(--a-bad)" title="Hapus" aria-label="Hapus stok" @click="handleDelete(s)"><BIcon name="trash3" :size="14" /></button>
+          </div>
+          <div class="adm-row-meta">
+            <span class="adm-num text-sm font-semibold">Rp{{ rupiah(s.harga) }}</span>
+            <span class="relative">
+              <button class="adm-pill" :data-tone="TONE[s.status]" :aria-expanded="menuFor === s.id" aria-haspopup="menu" @click.stop="menuFor = menuFor === s.id ? null : s.id">
+                {{ s.status }} <BIcon name="chevron-down" :size="10" />
               </button>
-            </td>
-            <td class="px-2 py-3 sm:px-4">
-              <div class="flex gap-1">
-                <button
-                  class="flex h-8 w-8 items-center justify-center rounded-lg text-app-muted transition-colors hover:bg-surface-2"
-                  style="hover:color: var(--accent);"
-                  title="Edit stok"
-                  aria-label="Edit stok"
-                  @click="openEdit(item)"
-                >
-                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M12 20h9M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z" stroke-linecap="round" stroke-linejoin="round"/>
-                  </svg>
-                </button>
-                <button
-                  class="flex h-8 w-8 items-center justify-center rounded-lg text-red-500 transition-colors hover:bg-red-500/10"
-                  title="Hapus stok"
-                  aria-label="Hapus stok"
-                  @click="handleDelete(item)"
-                >
-                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0-1 14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2L4 6h16Z" stroke-linecap="round" stroke-linejoin="round"/>
-                  </svg>
+              <div v-if="menuFor === s.id" class="adm-menu" style="top: calc(100% + 0.3rem); left: 0" role="menu" @click.stop>
+                <button v-for="st in ['Tersedia', 'Ter-DP', 'Terjual']" :key="st" role="menuitem" @click="setStatus(s, st)">
+                  <span class="adm-dot" :data-tone="TONE[st]" /> {{ st }}
+                  <BIcon v-if="st === s.status" name="check-lg" :size="13" class="ml-auto" />
                 </button>
               </div>
-            </td>
-          </tr>
-          <tr v-if="!stokList.length">
-            <td colspan="4" class="px-4 py-8 text-center text-app-muted">Belum ada stok.</td>
-          </tr>
-        </tbody>
-      </table>
+            </span>
+          </div>
+        </div>
+      </template>
     </div>
 
-    <StokFormModal v-model="modalOpen" :edit-item="editItem" @saved="refetch" />
+    <StokFormDrawer v-model="drawerOpen" :edit-item="editItem" @saved="refetch" />
   </div>
 </template>

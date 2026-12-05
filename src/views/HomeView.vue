@@ -1,10 +1,15 @@
 <script setup>
-import { computed, ref, onMounted, onUnmounted } from 'vue'
+import { computed } from 'vue'
 import TrueFocus from '@/components/vuebits/TrueFocus.vue'
 import TextType from '@/components/vuebits/TextType.vue'
 import CountUp from '@/components/vuebits/CountUp.vue'
 import SocialMarquee from '@/components/ui/SocialMarquee.vue'
-import StackedCarousel from '@/components/ui/StackedCarousel.vue'
+import BannerSlider from '@/components/ui/BannerSlider.vue'
+import DepthCarousel from '@/components/ui/DepthCarousel.vue'
+import StatusMark from '@/components/ui/StatusMark.vue'
+import BIcon from '@/components/ui/BIcon.vue'
+import { useRouter } from 'vue-router'
+import { useDevice } from '@/composables/useDevice'
 import { useStats } from '@/composables/useStats'
 import { useKatalog } from '@/composables/useKatalog'
 import { useSettings, waLink } from '@/composables/useSettings'
@@ -13,36 +18,33 @@ const { stats, error: statsError } = useStats()
 const { latest, loading: katalogLoading, error: katalogError } = useKatalog()
 const { settings } = useSettings()
 
-const STATUS_ORDER = { Tersedia: 0, 'Ter-DP': 1, Terjual: 2 }
+const router = useRouter()
+const { isMobile } = useDevice()
 
-const sortedLatest = computed(() =>
-  [...latest.value].sort((a, b) => {
-    const sa = STATUS_ORDER[a.status] ?? 9
-    const sb = STATUS_ORDER[b.status] ?? 9
-    if (sa !== sb) return sa - sb
-    return new Date(b.tanggal) - new Date(a.tanggal)
-  })
-)
-
+// Banner slider: hanya gambar + link opsional dari Admin -> Pengaturan
 const banners = computed(() =>
   (settings.value.hero_banners || [])
     .map((b) => ({ image: b.image || b.url || '', link: b.link || b.href || '' }))
     .filter((b) => b.image)
 )
 
-const bannerIndex = ref(0)
-let bannerTimer = null
-function nextBanner(d = 1) {
-  if (!banners.value.length) return
-  bannerIndex.value = (bannerIndex.value + d + banners.value.length) % banners.value.length
+// Carousel Stok Terbaru: 5 stok terbaru, yang Tersedia diutamakan (lihat useKatalog)
+const carouselItems = computed(() =>
+  latest.value.map((s) => ({
+    id: s.id,
+    image: s.poster,
+    alt: `Poster akun ${s.kode}`,
+    kode: s.kode,
+    harga: s.harga,
+    status: s.status,
+  }))
+)
+const STATUS_DOT = { Tersedia: '#22c55e', 'Ter-DP': '#f59e0b', Terjual: '#ef4444' }
+function rupiah(n) {
+  return new Intl.NumberFormat('id-ID').format(n)
 }
-onMounted(() => {
-  bannerTimer = setInterval(() => nextBanner(1), 5000)
-})
-onUnmounted(() => bannerTimer && clearInterval(bannerTimer))
-
-function openBanner(b) {
-  if (b?.link) window.open(b.link, '_blank', 'noopener')
+function openStok(item) {
+  router.push(`/beli/${item.kode}`)
 }
 
 const subtitleTexts = [
@@ -111,9 +113,9 @@ const statCards = computed(() => [
               :href="waLink(settings.wa_number, 'Halo admin YARIZ.ID')"
               target="_blank"
               rel="noopener"
-              class="px-7 py-3.5 text-sm btn-brand"
-              style="background: #16a34a; box-shadow: 0 8px 24px rgba(22,163,74,0.35)"
+              class="btn-ghost gap-2 px-7 py-3.5 text-sm"
             >
+              <BIcon name="whatsapp" :size="16" />
               Chat Admin
             </a>
           </div>
@@ -136,62 +138,54 @@ const statCards = computed(() => [
       </div>
     </section>
 
-    <!-- Banner fixed wide ratio + arrows -->
-    <section v-if="banners.length" class="px-6 pb-6 pt-2">
-      <div class="relative mx-auto max-w-5xl">
-        <div class="overflow-hidden rounded-2xl border border-app shadow-lg" style="aspect-ratio: 3.2 / 1">
-          <button
-            type="button"
-            class="block h-full w-full"
-            :class="banners[bannerIndex].link ? 'cursor-pointer' : 'cursor-default'"
-            @click="openBanner(banners[bannerIndex])"
-          >
-            <img
-              :src="banners[bannerIndex].image"
-              alt="Banner"
-              class="h-full w-full object-cover"
-            />
-          </button>
-        </div>
-        <template v-if="banners.length > 1">
-          <button
-            type="button"
-            class="absolute left-2 top-1/2 z-10 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-black/50 text-white backdrop-blur sm:left-3"
-            @click.stop="nextBanner(-1)"
-          >‹</button>
-          <button
-            type="button"
-            class="absolute right-2 top-1/2 z-10 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-black/50 text-white backdrop-blur sm:right-3"
-            @click.stop="nextBanner(1)"
-          >›</button>
-          <div class="mt-3 flex justify-center gap-1.5">
-            <button
-              v-for="(_, i) in banners"
-              :key="i"
-              type="button"
-              class="h-1.5 rounded-full transition-all"
-              :class="i === bannerIndex ? 'w-5 bg-white' : 'w-1.5 bg-white/40'"
-              @click="bannerIndex = i"
-            />
-          </div>
-        </template>
-      </div>
+    <!-- Banner: geser dengan animasi, bisa di-swipe -->
+    <section v-if="banners.length" class="px-3 pb-6 pt-2 sm:px-6">
+      <BannerSlider :items="banners" :interval="5000" />
     </section>
 
-    <!-- Stok terbaru stacked -->
-    <section class="px-6 pb-10 pt-4">
-      <div class="mx-auto max-w-6xl text-center">
-        <h2 class="font-display text-2xl font-semibold text-app sm:text-3xl">Stok Terbaru</h2>
-        <p class="mt-1 text-sm text-app-muted">Tersedia diutamakan — geser atau biarkan auto-play</p>
+    <!-- Stok terbaru: judul rata kiri, tombol lihat semua di kanan -->
+    <section class="px-4 pb-10 pt-4 sm:px-6">
+      <div class="mx-auto flex max-w-6xl items-end justify-between gap-4">
+        <div class="min-w-0">
+          <h2 class="font-display text-2xl font-semibold text-app sm:text-3xl">Stok Terbaru</h2>
+          <p class="mt-1 text-sm text-app-muted">5 akun terbaru, yang tersedia tampil duluan.</p>
+        </div>
+        <RouterLink to="/beli" class="btn-ghost btn-sm shrink-0 gap-1">
+          <span class="hidden sm:inline">Lihat semua stok</span><span class="sm:hidden">Semua</span>
+          <BIcon name="arrow-right-short" :size="18" />
+        </RouterLink>
       </div>
-      <div v-if="sortedLatest.length" class="mt-6">
-        <StackedCarousel :items="sortedLatest" :interval="2000" />
+
+      <div v-if="carouselItems.length" class="mx-auto mt-4 h-[26rem] max-w-6xl sm:h-[28rem]">
+        <DepthCarousel
+          :items="carouselItems"
+          :card-width="264"
+          :card-height="330"
+          :spread="isMobile ? 84 : 112"
+          :visible-cards="isMobile ? 1 : 2"
+          :blur="7"
+          autoplay
+          :autoplay-delay="3200"
+          @select="openStok"
+        >
+          <template #card="{ item }">
+            <StatusMark :status="item.status" />
+            <div class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/45 to-transparent px-4 pb-4 pt-12 text-white">
+              <div class="flex items-center gap-1.5 text-[11px] font-semibold text-white/85">
+                <span class="h-1.5 w-1.5 rounded-full" :style="{ backgroundColor: STATUS_DOT[item.status] }" />
+                {{ item.status }}
+              </div>
+              <div class="mt-1 flex items-baseline justify-between gap-2">
+                <span class="truncate text-sm font-semibold">{{ item.kode }}</span>
+                <span class="shrink-0 font-display text-base font-semibold">Rp{{ rupiah(item.harga) }}</span>
+              </div>
+            </div>
+          </template>
+        </DepthCarousel>
       </div>
-      <p v-else-if="katalogError" class="mt-6 text-center text-sm text-app-muted">Stok gagal dimuat.</p>
-      <p v-else-if="!katalogLoading" class="mt-6 text-center text-sm text-app-muted">Belum ada stok baru.</p>
-      <div class="mt-6 text-center">
-        <RouterLink to="/beli" class="px-6 py-3 text-sm btn-brand">Lihat semua stok →</RouterLink>
-      </div>
+      <p v-else-if="katalogError" class="mt-8 text-center text-sm text-app-muted">Stok gagal dimuat.</p>
+      <p v-else-if="!katalogLoading" class="mt-8 text-center text-sm text-app-muted">Belum ada stok baru.</p>
+      <div v-else class="mx-auto mt-4 h-[26rem] max-w-6xl animate-pulse rounded-3xl bg-surface-2/60 sm:h-[28rem]" />
     </section>
 
     <section class="px-6 pb-16 pt-4">

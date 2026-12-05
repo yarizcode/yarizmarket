@@ -18,6 +18,7 @@
   --bg-soft: #2a1a42;
   --surface: rgba(255, 255, 255, 0.94);
   --surface-2: rgba(248, 244, 255, 0.92);
+  --pop: #ffffff;
   --border: rgba(167, 139, 250, 0.28);
   --text: #0f0a1a;
   --text-muted: #5b5270;
@@ -26,7 +27,8 @@
   --accent-contrast: #ffffff;
   --scrim: rgba(30, 18, 51, 0.4);
   --brand-fill: #7c3aed;
-  --nav-bg: rgba(20, 12, 36, 0.45);
+  --nav-bg: rgba(20, 12, 36, 0.52);
+  --nav-bg-scrolled: rgba(16, 10, 30, 0.72);
   --nav-border: rgba(255, 255, 255, 0.14);
   --nav-text: #ffffff;
   --nav-muted: rgba(255, 255, 255, 0.72);
@@ -38,6 +40,7 @@
   --bg-soft: #0c0c10;
   --surface: rgba(24, 24, 30, 0.88);
   --surface-2: rgba(36, 30, 48, 0.9);
+  --pop: #17131f;
   --border: rgba(255, 255, 255, 0.1);
   --text: #f5f5f7;
   --text-muted: #a1a1aa;
@@ -46,7 +49,8 @@
   --accent-contrast: #0a0a0a;
   --scrim: rgba(0, 0, 0, 0.55);
   --brand-fill: #8b5cf6;
-  --nav-bg: rgba(12, 10, 20, 0.5);
+  --nav-bg: rgba(12, 10, 20, 0.55);
+  --nav-bg-scrolled: rgba(10, 8, 18, 0.78);
   --nav-border: rgba(255, 255, 255, 0.12);
   --nav-text: #ffffff;
   --nav-muted: rgba(255, 255, 255, 0.7);
@@ -59,6 +63,7 @@
     --bg-soft: #0c0c10;
     --surface: rgba(24, 24, 30, 0.88);
     --surface-2: rgba(36, 30, 48, 0.9);
+    --pop: #17131f;
     --border: rgba(255, 255, 255, 0.1);
     --text: #f5f5f7;
     --text-muted: #a1a1aa;
@@ -67,7 +72,8 @@
     --accent-contrast: #0a0a0a;
     --scrim: rgba(0, 0, 0, 0.55);
     --brand-fill: #8b5cf6;
-    --nav-bg: rgba(12, 10, 20, 0.5);
+    --nav-bg: rgba(12, 10, 20, 0.55);
+  --nav-bg-scrolled: rgba(10, 8, 18, 0.78);
     --nav-border: rgba(255, 255, 255, 0.12);
     --nav-text: #ffffff;
     --nav-muted: rgba(255, 255, 255, 0.7);
@@ -94,6 +100,7 @@ h1, h2, h3, h4, h5, h6 { font-family: var(--font-display); }
   .bg-surface { background-color: var(--surface); }
   .bg-surface-2 { background-color: var(--surface-2); }
   .bg-app { background-color: var(--bg); }
+  .bg-pop { background-color: var(--pop); }
   .bg-app-soft { background-color: var(--bg-soft); }
   .text-app { color: var(--text); }
   .text-app-muted { color: var(--text-muted); }
@@ -131,6 +138,7 @@ h1, h2, h3, h4, h5, h6 { font-family: var(--font-display); }
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+.btn-sm { font-size: 0.8125rem; padding: 0.55rem 1rem; border-radius: 0.75rem; }
 .btn-brand:disabled { cursor: not-allowed; opacity: 0.55; transform: none; box-shadow: none; }
 
 .badge-brand {
@@ -158,14 +166,30 @@ h1, h2, h3, h4, h5, h6 { font-family: var(--font-display); }
   border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
 }
 
-/* Fluid glass navbar */
+/* Navbar kaca: blur dipasang di lapisan ::before supaya selalu ikut ter-render,
+   dan HANYA memakai `backdrop-filter` tanpa prefix (lightningcss yang menambah
+   -webkit- otomatis; menulis keduanya manual membuat versi tanpa prefix terbuang). */
 .nav-glass {
-  background: var(--nav-bg);
+  position: relative;
+  isolation: isolate;
+  background: transparent;
   border: 1px solid var(--nav-border);
-  backdrop-filter: blur(18px) saturate(1.4);
-  -webkit-backdrop-filter: blur(18px) saturate(1.4);
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.25);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.28);
   color: var(--nav-text);
+  transition: box-shadow 0.3s ease, border-color 0.3s ease;
+}
+.nav-glass::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--nav-bg);
+  backdrop-filter: blur(22px) saturate(1.6);
+  transition: background-color 0.3s ease;
+}
+.nav-glass[data-scrolled="true"]::before {
+  background: var(--nav-bg-scrolled);
 }
 .nav-link {
   color: var(--nav-muted);
@@ -174,7 +198,20 @@ h1, h2, h3, h4, h5, h6 { font-family: var(--font-display); }
 .nav-link:hover { color: var(--nav-text); }
 .nav-link-active {
   color: var(--nav-text);
-  background: rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.14);
+}
+
+/* Panel kaca umum (dropdown, tombol melayang di atas gambar) */
+.glass {
+  background: rgba(14, 10, 24, 0.55);
+  backdrop-filter: blur(14px) saturate(1.4);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #fff;
+}
+.glass-menu {
+  background: var(--nav-bg-scrolled);
+  backdrop-filter: blur(24px) saturate(1.6);
+  border: 1px solid var(--nav-border);
 }
 
 /* Custom select */
@@ -199,4 +236,17 @@ h1, h2, h3, h4, h5, h6 { font-family: var(--font-display); }
 .stock-slider > * {
   scroll-snap-align: start;
   flex-shrink: 0;
+}
+
+/* Scroll lock saat lightbox / drawer terbuka */
+html.no-scroll, html.no-scroll body { overflow: hidden; }
+
+/* Hormati preferensi kurangi gerakan */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

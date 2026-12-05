@@ -28,10 +28,20 @@ async function fetchStok(force = false) {
 export function useKatalog() {
   fetchStok()
 
+  // 5 stok terbaru untuk carousel Home. Yang masih Tersedia diutamakan,
+  // lalu Ter-DP, lalu Terjual; di dalam tiap kelompok urut dari yang terbaru.
+  const STATUS_RANK = { Tersedia: 0, 'Ter-DP': 1, Terjual: 2 }
   const latest = computed(() =>
     [...stokList.value]
-      .sort((a, b) => new Date(b.tanggal) - new Date(a.tanggal))
-      .slice(0, 8)
+      .sort((a, b) => {
+        const ra = STATUS_RANK[a.status] ?? 9
+        const rb = STATUS_RANK[b.status] ?? 9
+        if (ra !== rb) return ra - rb
+        const byDate = new Date(b.tanggal) - new Date(a.tanggal)
+        if (byDate) return byDate
+        return new Date(b.createdAt || 0) - new Date(a.createdAt || 0)
+      })
+      .slice(0, 5)
   )
 
   return { stokList, latest, loading, error, refetch: () => fetchStok(true) }

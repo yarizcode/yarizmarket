@@ -1,40 +1,28 @@
 <script setup>
 import { ref } from 'vue'
 import { useTestimoni } from '@/composables/useTestimoni'
-import { saveTesti, deleteTesti, uploadImage } from '@/lib/api'
+import { saveTesti, deleteTesti } from '@/lib/api'
 import { useToast } from '@/composables/useToast'
+import { useConfirm } from '@/composables/useConfirm'
+import BIcon from '@/components/ui/BIcon.vue'
+import ImageDropzone from './ImageDropzone.vue'
 
 const { testiList, loading, refetch } = useTestimoni()
 const toast = useToast()
+const { confirm } = useConfirm()
 
 const poster = ref('')
 const keterangan = ref('')
 const uploading = ref(false)
 const submitting = ref(false)
 
-async function handleUpload(e) {
-  const file = e.target.files?.[0]
-  if (!file) return
-  uploading.value = true
-  try {
-    const res = await uploadImage(file)
-    poster.value = res.data.url
-  } catch (err) {
-    toast.error(err.message || 'Upload gagal.')
-  } finally {
-    uploading.value = false
-  }
-}
-
 async function handleSubmit() {
-  if (!poster.value || !keterangan.value) {
-    toast.error('Poster dan keterangan wajib diisi.')
-    return
-  }
+  if (!poster.value) return toast.error('Upload poster transaksi dulu.')
+  if (!keterangan.value.trim()) return toast.error('Keterangan wajib diisi.')
   submitting.value = true
   try {
-    await saveTesti({ poster: poster.value, keterangan: keterangan.value })
-    toast.success('Testimoni ditambahkan!')
+    await saveTesti({ poster: poster.value, keterangan: keterangan.value.trim() })
+    toast.success('Testimoni ditambahkan.')
     poster.value = ''
     keterangan.value = ''
     refetch()
@@ -46,7 +34,8 @@ async function handleSubmit() {
 }
 
 async function handleDelete(item) {
-  if (!confirm('Hapus testimoni ini?')) return
+  const ok = await confirm({ title: 'Hapus testimoni ini?', message: item.keterangan, confirmText: 'Hapus', danger: true })
+  if (!ok) return
   try {
     await deleteTesti(item.id)
     toast.success('Testimoni dihapus.')
@@ -58,38 +47,37 @@ async function handleDelete(item) {
 </script>
 
 <template>
-  <div>
-    <h2 class="font-display text-xl font-semibold text-app">Testimoni</h2>
-
-    <form class="mt-5 max-w-md space-y-3 rounded-2xl border border-app bg-surface p-5" @submit.prevent="handleSubmit">
-      <div>
-        <label class="text-xs font-medium text-app-muted">Poster Transaksi</label>
-        <input type="file" accept="image/*" class="mt-1 w-full text-sm text-app-muted" @change="handleUpload" />
-        <div v-if="uploading" class="mt-1 text-xs text-app-muted">Mengupload...</div>
-        <img v-if="poster" :src="poster" class="mt-2 h-32 w-24 rounded-lg object-cover" />
-      </div>
-      <div>
-        <label class="text-xs font-medium text-app-muted">Keterangan</label>
-        <textarea v-model="keterangan" rows="2" class="mt-1 w-full rounded-xl border border-app bg-app-soft px-3 py-2.5 text-sm text-app"></textarea>
-      </div>
-      <button type="submit" :disabled="submitting || uploading" class="w-full py-2.5 text-sm font-semibold disabled:opacity-50 btn-brand">
-        {{ submitting ? 'Menyimpan...' : 'Tambah Testimoni' }}
+  <div class="grid gap-5 lg:grid-cols-[19rem_minmax(0,1fr)] lg:items-start">
+    <form class="adm-card adm-card-pad lg:sticky lg:top-6" @submit.prevent="handleSubmit">
+      <h2 class="adm-h3">Tambah testimoni</h2>
+      <p class="adm-hint mb-3">Pakai screenshot chat atau bukti transaksi.</p>
+      <ImageDropzone v-model="poster" aspect="3 / 4" max-width="100%" title="Upload bukti transaksi" @uploading="uploading = $event" />
+      <label class="adm-label mt-4" for="t-ket">Keterangan</label>
+      <textarea id="t-ket" v-model="keterangan" rows="3" class="adm-textarea" placeholder="Contoh: Pembeli akun YARIZ-004, transaksi lewat rekber" />
+      <button type="submit" class="adm-btn adm-btn-primary mt-4 w-full" :disabled="submitting || uploading">
+        <span v-if="submitting || uploading" class="adm-spin" style="border-top-color: #fff" />
+        {{ submitting ? 'Menyimpan…' : uploading ? 'Menunggu upload…' : 'Tambah testimoni' }}
       </button>
     </form>
 
-    <div v-if="loading" class="mt-6 grid grid-cols-3 gap-3 sm:grid-cols-4">
-      <div v-for="i in 4" :key="i" class="aspect-[3/4] animate-pulse rounded-xl bg-surface-2" />
-    </div>
-    <div v-else class="mt-6 grid grid-cols-3 gap-3 sm:grid-cols-4">
-      <div v-for="item in testiList" :key="item.id" class="group relative overflow-hidden rounded-xl border border-app">
-        <img :src="item.poster" class="aspect-[3/4] w-full object-cover" />
-        <button
-          class="absolute right-1 top-1 rounded-full bg-red-500 px-2 py-1 text-[10px] font-semibold text-white opacity-100 transition-opacity focus-visible:opacity-100 md:opacity-0 md:group-hover:opacity-100"
-          @click="handleDelete(item)"
-        >
-          Hapus
-        </button>
+    <section>
+      <div class="mb-3 flex items-baseline justify-between">
+        <h2 class="adm-h3">Semua testimoni</h2>
+        <span class="adm-num text-sm" style="color: var(--a-muted)">{{ testiList.length }}</span>
       </div>
-    </div>
+      <div v-if="loading" class="grid grid-cols-2 gap-3 sm:grid-cols-3"><div v-for="i in 6" :key="i" class="adm-skel aspect-[3/4]" /></div>
+      <div v-else-if="!testiList.length" class="adm-card adm-empty">Belum ada testimoni. Tambahkan dari form di samping.</div>
+      <div v-else class="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <article v-for="t in testiList" :key="t.id" class="adm-card overflow-hidden">
+          <div class="relative aspect-[3/4]" style="background: var(--a-panel-2)">
+            <img :src="t.poster" :alt="t.keterangan" class="h-full w-full object-cover" loading="lazy" />
+          </div>
+          <div class="flex items-start gap-2 p-2.5">
+            <p class="line-clamp-2 min-w-0 flex-1 text-xs leading-snug" style="color: var(--a-muted)">{{ t.keterangan }}</p>
+            <button class="adm-btn adm-btn-ghost adm-btn-icon adm-btn-sm !h-7 !w-7" style="color: var(--a-bad)" aria-label="Hapus testimoni" @click="handleDelete(t)"><BIcon name="trash3" :size="13" /></button>
+          </div>
+        </article>
+      </div>
+    </section>
   </div>
 </template>

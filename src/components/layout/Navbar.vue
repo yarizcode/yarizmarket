@@ -1,11 +1,8 @@
 <script setup>
 import BrandMark from '@/components/ui/BrandMark.vue'
+import BIcon from '@/components/ui/BIcon.vue'
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
-import ThemeToggle from '@/components/ui/ThemeToggle.vue'
-import { useSettings, waLink } from '@/composables/useSettings'
-
-const { settings } = useSettings()
 const route = useRoute()
 const dropdownOpen = ref(false)
 const scrolled = ref(false)
@@ -41,15 +38,25 @@ function handleClickOutside(e) {
     dropdownOpen.value = false
   }
 }
-onMounted(() => document.addEventListener('click', handleClickOutside))
-onUnmounted(() => document.removeEventListener('click', handleClickOutside))
+function handleEsc(e) {
+  if (e.key === 'Escape') dropdownOpen.value = false
+}
+onMounted(() => {
+  document.addEventListener('click', handleClickOutside)
+  document.addEventListener('keydown', handleEsc)
+  handleScroll()
+})
+onUnmounted(() => {
+  document.removeEventListener('click', handleClickOutside)
+  document.removeEventListener('keydown', handleEsc)
+})
 </script>
 
 <template>
   <header class="fixed inset-x-0 top-4 z-50 mx-auto w-[94%] max-w-3xl">
     <nav
-      class="nav-glass grid grid-cols-[1fr_auto_1fr] items-center gap-1 rounded-full px-3 py-2 transition-shadow duration-300"
-      :class="scrolled ? 'shadow-xl' : ''"
+      class="nav-glass grid grid-cols-[1fr_auto_1fr] items-center gap-1 rounded-full px-3 py-2"
+      :data-scrolled="scrolled"
     >
       <RouterLink
         to="/"
@@ -84,17 +91,12 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside))
       <div ref="dropdownRef" class="relative shrink-0 justify-self-end">
         <button
           type="button"
-          class="flex h-9 w-9 items-center justify-center rounded-full transition-colors"
-          style="color: var(--nav-muted)"
+          class="nav-link flex h-9 w-9 items-center justify-center rounded-full hover:bg-white/10"
           :aria-expanded="dropdownOpen"
           aria-label="Menu lainnya"
           @click.stop="dropdownOpen = !dropdownOpen"
         >
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
-            <circle cx="5" cy="12" r="1.6" />
-            <circle cx="12" cy="12" r="1.6" />
-            <circle cx="19" cy="12" r="1.6" />
-          </svg>
+          <BIcon name="three-dots" :size="20" />
         </button>
 
         <Transition
@@ -107,15 +109,13 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside))
         >
           <div
             v-if="dropdownOpen"
-            class="absolute right-0 top-12 w-56 origin-top-right overflow-hidden rounded-2xl border p-1.5 shadow-2xl"
-            style="background: var(--nav-bg); border-color: var(--nav-border); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);"
+            class="glass-menu absolute right-0 top-12 w-56 origin-top-right overflow-hidden rounded-2xl p-1.5 shadow-2xl"
           >
             <RouterLink
               v-for="link in dropdownLinks"
               :key="link.name"
               :to="link.to"
-              class="block rounded-xl px-3 py-2.5 text-sm transition-colors"
-              style="color: var(--nav-muted)"
+              class="nav-link block rounded-xl px-3 py-2.5 text-sm hover:bg-white/10"
               @click="closeDropdown"
             >
               {{ link.label }}

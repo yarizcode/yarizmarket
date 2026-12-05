@@ -1,37 +1,45 @@
 <script setup>
-import { ref } from 'vue'
+import { ref, computed, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import '@/components/admin/admin.css'
 import AdminSidebar from '@/components/admin/AdminSidebar.vue'
 import DashboardPanel from '@/components/admin/DashboardPanel.vue'
 import StokPanel from '@/components/admin/StokPanel.vue'
 import TestimoniPanel from '@/components/admin/TestimoniPanel.vue'
 import SettingsPanel from '@/components/admin/SettingsPanel.vue'
+import ConfirmHost from '@/components/admin/ConfirmHost.vue'
 
-const active = ref('dashboard')
+const route = useRoute()
+const router = useRouter()
+
+const TITLES = {
+  dashboard: ['Ringkasan', 'Gambaran stok dan penjualan.'],
+  stok: ['Stok akun', 'Tambah, ubah, dan atur status akun yang dijual.'],
+  testimoni: ['Testimoni', 'Bukti transaksi yang tampil di halaman Testimoni.'],
+  settings: ['Pengaturan', 'Kontak, banner, sosial media, dan keamanan.'],
+}
+
+// Tab aktif disimpan di hash (#stok) supaya tetap sama setelah refresh
+const active = ref(TITLES[route.hash.slice(1)] ? route.hash.slice(1) : 'dashboard')
+watch(active, (v) => router.replace({ hash: `#${v}` }))
+const title = computed(() => TITLES[active.value][0])
 </script>
 
 <template>
-  <div class="min-h-screen bg-app">
-    <AdminSidebar :active="active" @change="active = $event" />
-    <main class="mx-auto max-w-5xl p-4 md:ml-60 md:p-8">
-      <div class="mb-6">
-        <h1 class="font-display text-2xl font-bold text-app">
-          {{
-            {
-              dashboard: 'Dashboard',
-              stok: 'Kelola Stok',
-              testimoni: 'Testimoni',
-              settings: 'Pengaturan',
-            }[active] || 'Admin'
-          }}
-        </h1>
-        <p class="mt-1 text-sm text-app-muted">Panel admin YARIZ.ID</p>
-      </div>
-      <div class="rounded-3xl border border-app bg-surface p-4 shadow-sm sm:p-6">
-        <DashboardPanel v-if="active === 'dashboard'" />
+  <div class="adm adm-root">
+    <AdminSidebar :active="active" :title="title" @change="active = $event" />
+    <main class="adm-main">
+      <div class="adm-content">
+        <div class="adm-pagehead">
+          <h1 class="adm-title">{{ TITLES[active][0] }}</h1>
+          <p class="adm-sub">{{ TITLES[active][1] }}</p>
+        </div>
+        <DashboardPanel v-if="active === 'dashboard'" @go="active = $event" />
         <StokPanel v-else-if="active === 'stok'" />
         <TestimoniPanel v-else-if="active === 'testimoni'" />
         <SettingsPanel v-else-if="active === 'settings'" />
       </div>
     </main>
+    <ConfirmHost />
   </div>
 </template>

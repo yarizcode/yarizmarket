@@ -10,7 +10,6 @@ import { useTheme } from '@/composables/useTheme'
 const route = useRoute()
 const { theme } = useTheme()
 const isAdmin = computed(() => route.path.startsWith('/admin'))
-const isAdminDashboard = computed(() => route.path.startsWith('/admin/dashboard'))
 
 const moltenColors = computed(() =>
   theme.value === 'light'
@@ -38,10 +37,7 @@ const moltenColors = computed(() =>
     <Navbar v-if="!isAdmin" />
     <main
       class="relative z-10 flex-1"
-      :class="[
-        !isAdmin ? 'pt-24' : '',
-        isAdminDashboard ? 'lg:pl-60' : '',
-      ]"
+      :class="!isAdmin ? 'pt-24' : ''"
     >
       <RouterView />
     </main>

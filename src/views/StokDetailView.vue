@@ -1,215 +1,218 @@
 <script setup>
-import { computed, ref, onMounted, onUnmounted } from 'vue'
-import { useRoute } from 'vue-router'
+import { computed, ref, watch } from 'vue'
+import { useRoute, RouterLink } from 'vue-router'
 import { useKatalog } from '@/composables/useKatalog'
 import { useSettings, waLink } from '@/composables/useSettings'
+import BIcon from '@/components/ui/BIcon.vue'
+import StatusMark from '@/components/ui/StatusMark.vue'
+import ImageLightbox from '@/components/ui/ImageLightbox.vue'
 
 const route = useRoute()
 const { stokList, loading } = useKatalog()
 const { settings } = useSettings()
 
 const item = computed(() => stokList.value.find((s) => s.kode === route.params.kode))
-const activeImage = ref(0)
-const lightboxOpen = ref(false)
-const zoomed = ref(false)
 
-const gallery = computed(() => {
+// Foto spek pendukung: terpisah dari poster, hanya tampil di halaman detail.
+// Data lama sempat otomatis mengisi screenshots dengan poster-nya sendiri — itu diabaikan.
+const spekFotos = computed(() => {
   if (!item.value) return []
-  const shots = item.value.screenshots?.length ? item.value.screenshots : [item.value.poster]
-  return shots
+  return (item.value.screenshots || []).filter((u) => u && u !== item.value.poster)
 })
 
-const statusColor = { Tersedia: '#16a34a', 'Ter-DP': '#eab308', Terjual: '#dc2626' }
+// Semua gambar untuk lightbox: poster dulu, lalu foto spek
+const lightboxImages = computed(() => {
+  if (!item.value) return []
+  return [
+    { src: item.value.poster, caption: `Poster ${item.value.kode}` },
+    ...spekFotos.value.map((src, i) => ({ src, caption: `Foto spek ${i + 1}` })),
+  ]
+})
+const lightboxIndex = ref(null)
+
+const posterLoaded = ref(false)
+watch(
+  () => item.value?.poster,
+  () => (posterLoaded.value = false)
+)
+
+const STATUS = {
+  Tersedia: { color: '#22c55e', note: '' },
+  'Ter-DP': { color: '#f59e0b', note: 'Akun ini sudah di-DP. Tanyakan ke admin kalau masih ingin mengambil alih antrean.' },
+  Terjual: { color: '#ef4444', note: 'Akun ini sudah terjual.' },
+}
+const st = computed(() => STATUS[item.value?.status] || STATUS.Tersedia)
+const isSold = computed(() => item.value?.status === 'Terjual')
 
 function formatHarga(n) {
   return new Intl.NumberFormat('id-ID').format(n)
 }
 
-function openLightbox(i) {
-  activeImage.value = i
-  lightboxOpen.value = true
-  zoomed.value = false
-}
-
-function closeLightbox() {
-  lightboxOpen.value = false
-  zoomed.value = false
-}
-
-function toggleZoom() {
-  zoomed.value = !zoomed.value
-}
-
-function onKey(e) {
-  if (!lightboxOpen.value) return
-  if (e.key === 'Escape') closeLightbox()
-  if (e.key === 'ArrowLeft') activeImage.value = (activeImage.value - 1 + gallery.value.length) % gallery.value.length
-  if (e.key === 'ArrowRight') activeImage.value = (activeImage.value + 1) % gallery.value.length
-  if (e.key === 'f' || e.key === 'F') {
-    const el = document.documentElement
-    if (!document.fullscreenElement) el.requestFullscreen?.()
-    else document.exitFullscreen?.()
-  }
-}
-
-onMounted(() => window.addEventListener('keydown', onKey))
-onUnmounted(() => window.removeEventListener('keydown', onKey))
+// Baris "Rank: Mythic Glory" ditata sebagai label–nilai; baris lain tampil sebagai paragraf.
+const detailRows = computed(() => {
+  const text = item.value?.spekLengkap || ''
+  return text
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .map((line) => {
+      const m = line.match(/^([^:]{1,32}?)\s*:\s*(.+)$/)
+      return m ? { label: m[1], value: m[2] } : { text: line }
+    })
+})
 </script>
 
 <template>
   <div class="relative">
-    <section class="relative overflow-hidden px-6 pb-16 pt-6">
-      <div v-if="loading" class="mx-auto max-w-3xl">
-        <div class="aspect-[16/10] animate-pulse rounded-2xl bg-surface-2" />
+    <section class="px-4 pb-20 pt-4 sm:px-6">
+      <!-- Loading -->
+      <div v-if="loading" class="mx-auto grid max-w-6xl gap-8 lg:grid-cols-[minmax(0,25rem)_1fr]">
+        <div class="aspect-[4/5] animate-pulse rounded-2xl bg-surface-2" />
+        <div class="space-y-4">
+          <div class="h-8 w-1/3 animate-pulse rounded-lg bg-surface-2" />
+          <div class="h-24 animate-pulse rounded-2xl bg-surface-2" />
+          <div class="h-40 animate-pulse rounded-2xl bg-surface-2" />
+        </div>
       </div>
 
+      <!-- Tidak ditemukan -->
       <div v-else-if="!item" class="mx-auto max-w-md pt-12 text-center">
         <div class="font-display text-2xl font-bold text-app">Akun Tidak Ditemukan</div>
         <p class="mt-2 text-sm text-app-muted">Kode akun ini mungkin sudah dihapus atau salah ketik.</p>
-        <RouterLink to="/beli" class="mt-6 inline-block px-6 py-3 text-sm font-semibold btn-brand">
-          Kembali ke Katalog
+        <RouterLink to="/beli" class="btn-brand mt-6 gap-2 px-6 py-3 text-sm">
+          <BIcon name="box-arrow-in-left" :size="16" />
+          Kembali ke katalog
         </RouterLink>
       </div>
 
-      <div v-else class="relative mx-auto max-w-3xl">
-        <RouterLink to="/beli" class="inline-flex items-center gap-1 text-sm text-app-muted hover:text-app">
-          ← Kembali ke Katalog
+      <div v-else class="mx-auto max-w-6xl">
+        <RouterLink
+          to="/beli"
+          class="glass-chip group inline-flex items-center gap-2 rounded-full border border-app bg-surface py-1.5 pl-2 pr-4 text-sm font-medium text-app transition hover:bg-surface-2"
+        >
+          <span class="grid h-7 w-7 place-items-center rounded-full bg-surface-2 text-[var(--accent)] transition-transform duration-200 group-hover:-translate-x-0.5">
+            <BIcon name="box-arrow-in-left" :size="15" />
+          </span>
+          Katalog
         </RouterLink>
 
-        <!-- Galeri utama: klik untuk lightbox / zoom -->
-        <div class="mt-4 overflow-hidden rounded-2xl border border-app bg-surface-2">
-          <button type="button" class="group relative block w-full" @click="openLightbox(activeImage)">
-            <img :src="gallery[activeImage]" :alt="item.kode" class="aspect-[16/10] w-full object-cover transition group-hover:scale-[1.02]" />
-            <span class="absolute bottom-3 right-3 rounded-full bg-black/50 px-3 py-1 text-xs text-white opacity-0 transition group-hover:opacity-100">
-              Klik untuk perbesar
-            </span>
-          </button>
-        </div>
-        <div v-if="gallery.length > 1" class="mt-2 flex gap-2 overflow-x-auto pb-1">
-          <button
-            v-for="(img, i) in gallery"
-            :key="i"
-            type="button"
-            class="h-16 w-16 shrink-0 overflow-hidden rounded-lg border-2 transition-colors"
-            :class="i === activeImage ? 'border-[var(--accent)]' : 'border-transparent opacity-70'"
-            @click="activeImage = i"
-          >
-            <img :src="img" class="h-full w-full object-cover" />
-          </button>
-        </div>
-
-        <div class="mt-6 flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <span
-              class="inline-block rounded-full px-3 py-1 text-xs font-semibold text-white"
-              :style="{ backgroundColor: statusColor[item.status] }"
+        <div class="mt-5 grid gap-6 lg:grid-cols-[minmax(0,25rem)_1fr] lg:gap-10">
+          <!-- Kolom poster: tampil utuh sesuai rasio aslinya, tidak dipotong -->
+          <div class="lg:sticky lg:top-28 lg:self-start">
+            <button
+              type="button"
+              class="group relative block w-full overflow-hidden rounded-2xl border border-app bg-surface-2 text-left shadow-lg"
+              :class="posterLoaded ? '' : 'aspect-[4/5]'"
+              aria-label="Perbesar poster"
+              @click="lightboxIndex = 0"
             >
-              {{ item.status }}
-            </span>
-            <h1 class="mt-2 font-display text-2xl font-bold text-app">{{ item.kode }}</h1>
+              <img
+                :src="item.poster"
+                :alt="`Poster akun ${item.kode}`"
+                class="block h-auto w-full transition duration-500"
+                :class="[posterLoaded ? 'opacity-100' : 'opacity-0', isSold ? 'grayscale brightness-[0.62]' : item.status === 'Ter-DP' ? 'brightness-[0.8] saturate-[0.85]' : '']"
+                @load="posterLoaded = true"
+              />
+              <StatusMark :status="item.status" />
+              <span class="glass absolute bottom-3 right-3 inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium">
+                <BIcon name="zoom-in" :size="14" /> Perbesar
+              </span>
+            </button>
           </div>
-          <div class="font-display text-2xl font-bold" style="color: var(--accent);">
-            Rp{{ formatHarga(item.harga) }}
+
+          <!-- Kolom info -->
+          <div class="min-w-0">
+            <div class="flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
+              <div class="min-w-0">
+                <span class="inline-flex items-center gap-1.5 rounded-full border border-app bg-surface px-3 py-1 text-xs font-semibold text-app">
+                  <span class="h-2 w-2 rounded-full" :style="{ backgroundColor: st.color }" />
+                  {{ item.status }}
+                </span>
+                <h1 class="mt-3 break-words font-display text-3xl font-bold text-app sm:text-4xl">{{ item.kode }}</h1>
+              </div>
+              <div class="font-display text-3xl font-bold sm:text-4xl" :style="{ color: isSold ? 'var(--text-muted)' : 'var(--accent)' }">
+                Rp{{ formatHarga(item.harga) }}
+              </div>
+            </div>
+
+            <p v-if="st.note" class="mt-4 rounded-xl border border-app bg-surface px-4 py-3 text-sm text-app-muted" :style="{ borderLeft: `3px solid ${st.color}` }">
+              {{ st.note }}
+            </p>
+
+            <p class="mt-5 text-base leading-relaxed text-app">{{ item.spekRingkas }}</p>
+
+            <div class="mt-6 overflow-hidden rounded-2xl border border-app bg-surface">
+              <div class="border-b border-app px-5 py-3 font-display text-sm font-semibold text-app">Detail akun</div>
+              <dl class="divide-y divide-[var(--border)]">
+                <template v-for="(row, i) in detailRows" :key="i">
+                  <div v-if="row.label" class="grid grid-cols-[7.5rem_1fr] gap-3 px-5 py-3 text-sm sm:grid-cols-[9rem_1fr]">
+                    <dt class="text-app-muted">{{ row.label }}</dt>
+                    <dd class="min-w-0 break-words font-medium text-app">{{ row.value }}</dd>
+                  </div>
+                  <div v-else class="px-5 py-3 text-sm text-app-muted">{{ row.text }}</div>
+                </template>
+                <div class="grid grid-cols-[7.5rem_1fr] gap-3 px-5 py-3 text-sm sm:grid-cols-[9rem_1fr]">
+                  <dt class="text-app-muted">Data awal / bind</dt>
+                  <dd class="min-w-0 break-words font-medium text-app">{{ item.dataAwal }}</dd>
+                </div>
+              </dl>
+            </div>
+
+            <!-- CTA -->
+            <div class="mt-6 rounded-2xl border border-app bg-surface p-5">
+              <template v-if="!isSold">
+                <div class="font-display text-base font-semibold text-app">Tertarik dengan akun ini?</div>
+                <p class="mt-1 text-sm text-app-muted">Chat admin untuk proses lebih lanjut. Disarankan pakai Rekber.</p>
+                <div class="mt-4 flex flex-col gap-2 sm:flex-row">
+                  <a
+                    :href="waLink(settings.wa_number, `Halo admin, saya tertarik dengan akun ${item.kode} seharga Rp${formatHarga(item.harga)}`)"
+                    target="_blank"
+                    rel="noopener"
+                    class="btn-brand gap-2 px-6 py-3 text-sm"
+                  >
+                    <BIcon name="whatsapp" :size="16" /> Chat Admin
+                  </a>
+                  <RouterLink to="/rekber" class="btn-ghost gap-2 px-6 py-3 text-sm">
+                    <BIcon name="shield-lock" :size="15" /> Pakai Rekber
+                  </RouterLink>
+                </div>
+              </template>
+              <template v-else>
+                <div class="font-display text-base font-semibold text-app">Cari akun lain?</div>
+                <p class="mt-1 text-sm text-app-muted">Masih banyak stok tersedia di katalog.</p>
+                <RouterLink to="/beli" class="btn-brand mt-4 gap-2 px-6 py-3 text-sm">
+                  <BIcon name="grid-3x3-gap" :size="15" /> Lihat katalog
+                </RouterLink>
+              </template>
+            </div>
           </div>
         </div>
 
-        <div class="mt-4 rounded-xl border border-app bg-surface p-4">
-          <div class="text-sm font-medium text-app-muted">Ringkasan</div>
-          <p class="mt-1 text-sm text-app">{{ item.spekRingkas }}</p>
-        </div>
-
-        <div class="mt-4 rounded-xl border border-app bg-surface p-4">
-          <div class="text-sm font-medium text-app-muted">Detail Lengkap</div>
-          <p class="mt-2 whitespace-pre-line text-sm leading-relaxed text-app-muted">{{ item.spekLengkap }}</p>
-        </div>
-
-        <div class="mt-4 rounded-xl border border-app bg-surface p-4">
-          <div class="text-sm font-medium text-app-muted">Data Awal / Bind</div>
-          <p class="mt-1 text-sm text-app">{{ item.dataAwal }}</p>
-        </div>
-
-        <div class="mt-8 rounded-2xl border border-app bg-surface p-6 text-center">
-          <div class="font-display text-base font-semibold text-app">Tertarik dengan akun ini?</div>
-          <p class="mt-1 text-sm text-app-muted">Chat admin untuk proses lebih lanjut. Disarankan pakai Rekber.</p>
-          <div class="mt-4 flex flex-col gap-2 sm:flex-row sm:justify-center">
-            <a
-              :href="waLink(settings.wa_number, `Halo admin, saya tertarik dengan akun ${item.kode} seharga Rp${formatHarga(item.harga)}`)"
-              target="_blank"
-              rel="noopener"
-              class="px-6 py-3 text-sm font-semibold btn-brand"
+        <!-- Foto spek pendukung: hanya ada di halaman ini -->
+        <div v-if="spekFotos.length" class="mt-12">
+          <div class="flex items-end justify-between gap-3">
+            <div>
+              <h2 class="font-display text-xl font-semibold text-app sm:text-2xl">Foto spek pendukung</h2>
+              <p class="mt-1 text-sm text-app-muted">Tangkapan layar asli dari akun — ketuk untuk memperbesar.</p>
+            </div>
+            <span class="shrink-0 text-xs text-app-muted">{{ spekFotos.length }} foto</span>
+          </div>
+          <div class="mt-4 columns-2 gap-3 sm:columns-3 lg:columns-4">
+            <button
+              v-for="(src, i) in spekFotos"
+              :key="src + i"
+              type="button"
+              class="group relative mb-3 block w-full break-inside-avoid overflow-hidden rounded-xl border border-app bg-surface-2"
+              :aria-label="`Perbesar foto spek ${i + 1}`"
+              @click="lightboxIndex = i + 1"
             >
-              Chat Admin
-            </a>
-            <RouterLink to="/rekber" class="btn-ghost px-6 py-3 text-sm font-semibold">
-              Pakai Rekber
-            </RouterLink>
+              <img :src="src" :alt="`Foto spek ${i + 1} akun ${item.kode}`" loading="lazy" class="block h-auto w-full transition duration-500 group-hover:scale-[1.03]" />
+            </button>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- Lightbox: zoom + fullscreen + keyboard -->
-    <Transition
-      enter-active-class="transition duration-200 ease-out"
-      enter-from-class="opacity-0"
-      enter-to-class="opacity-100"
-      leave-active-class="transition duration-150 ease-in"
-      leave-from-class="opacity-100"
-      leave-to-class="opacity-0"
-    >
-      <div
-        v-if="lightboxOpen"
-        class="fixed inset-0 z-[100] flex items-center justify-center bg-black/92 p-4"
-        @click.self="closeLightbox"
-      >
-        <div class="absolute right-4 top-4 flex gap-2">
-          <button
-            type="button"
-            class="flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-white hover:bg-white/20"
-            title="Zoom"
-            @click="toggleZoom"
-          >
-            <svg v-if="!zoomed" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.3-4.3M11 8v6M8 11h6"/></svg>
-            <svg v-else width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.3-4.3M8 11h6"/></svg>
-          </button>
-          <button
-            type="button"
-            class="flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-white hover:bg-white/20"
-            title="Fullscreen (F)"
-            @click="document.documentElement.requestFullscreen?.()"
-          >
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
-          </button>
-          <button
-            type="button"
-            class="flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-white hover:bg-white/20"
-            @click="closeLightbox"
-          >
-            ✕
-          </button>
-        </div>
-        <img
-          :src="gallery[activeImage]"
-          class="max-h-[85vh] max-w-full rounded-lg object-contain transition-transform duration-200"
-          :class="zoomed ? 'scale-150 cursor-zoom-out' : 'cursor-zoom-in'"
-          @click="toggleZoom"
-        />
-        <button
-          v-if="gallery.length > 1"
-          type="button"
-          class="absolute left-2 flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-white sm:left-6"
-          @click.stop="activeImage = (activeImage - 1 + gallery.length) % gallery.length"
-        >‹</button>
-        <button
-          v-if="gallery.length > 1"
-          type="button"
-          class="absolute right-2 flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-white sm:right-6"
-          @click.stop="activeImage = (activeImage + 1) % gallery.length"
-        >›</button>
-        <p class="absolute bottom-4 left-1/2 -translate-x-1/2 text-xs text-white/60">
-          {{ activeImage + 1 }} / {{ gallery.length }} · Esc tutup · ← → navigasi · klik zoom
-        </p>
-      </div>
-    </Transition>
+    <ImageLightbox v-model="lightboxIndex" :images="lightboxImages" />
   </div>
 </template>

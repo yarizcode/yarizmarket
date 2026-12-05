@@ -70,8 +70,8 @@ export function deleteStok(id) {
   return request(`/stok/${id}`, { method: 'DELETE' })
 }
 
-export function quickStatus(id) {
-  return request(`/stok/${id}/status`, { method: 'POST' })
+export function quickStatus(id, status) {
+  return request(`/stok/${id}/status`, { method: 'POST', body: JSON.stringify(status ? { status } : {}) })
 }
 
 export function resetStok() {
@@ -90,7 +90,7 @@ export function getDashboard() {
 }
 
 // ---------------------------------------------------------------------------
-// Site Settings (nomor WA, sosmed, banner hero, gambar filter kategori)
+// Site Settings (nomor WA, sosmed, banner hero)
 // ---------------------------------------------------------------------------
 export function getSettings() {
   return request('/settings')
